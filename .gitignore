@@ -6,3 +6,11 @@ node_modules/
 .env.*.local
 *.log
 *.pdf
+.vercel
+
+.tok
+r1.json
+r2.json
+scripts/
+.env.production.local
+

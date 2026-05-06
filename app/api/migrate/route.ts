@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sql } from "@/lib/db";
+import { Pool } from "@neondatabase/serverless";
 import { SCHEMA_SQL } from "@/lib/schema";
 
 export const runtime = "nodejs";
@@ -10,25 +10,21 @@ export async function POST(req: NextRequest) {
   if (!process.env.MIGRATE_TOKEN || token !== process.env.MIGRATE_TOKEN) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
+  if (!process.env.DATABASE_URL) {
+    return NextResponse.json({ error: "DATABASE_URL not set" }, { status: 500 });
+  }
 
-  const statements = SCHEMA_SQL.split(/;\s*\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  // The neon HTTP driver exposes a `query(text, params)` method on the
-  // same function it returns; the TS types omit it, hence the cast.
-  const runner = sql as unknown as {
-    query: (text: string, params?: unknown[]) => Promise<unknown>;
-  };
+  // Use the WS-based Pool so we can execute raw multi-statement DDL.
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
-    for (const stmt of statements) {
-      await runner.query(stmt);
-    }
+    await pool.query(SCHEMA_SQL);
+    return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
       { error: "migration_failed", detail: String(err) },
       { status: 500 }
     );
+  } finally {
+    await pool.end();
   }
-  return NextResponse.json({ ok: true, statements: statements.length });
 }

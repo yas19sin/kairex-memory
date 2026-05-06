@@ -11,4 +11,4 @@ export function makeClient(): OpenAI {
   });
 }
 
-export const DEFAULT_MODEL = process.env.LLM_MODEL || "deepseek-v4-pro";
+export const DEFAULT_MODEL = process.env.LLM_MODEL || "deepseek-v4-flash";

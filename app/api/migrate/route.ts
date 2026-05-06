@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "@/lib/db";
-import { readFileSync } from "fs";
-import path from "path";
+import { SCHEMA_SQL } from "@/lib/schema";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,12 +10,8 @@ export async function POST(req: NextRequest) {
   if (!process.env.MIGRATE_TOKEN || token !== process.env.MIGRATE_TOKEN) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const schemaPath = path.join(process.cwd(), "db", "schema.sql");
-  const ddl = readFileSync(schemaPath, "utf8");
 
-  // Split on semicolons at end of line; run each statement.
-  const statements = ddl
-    .split(/;\s*\n/)
+  const statements = SCHEMA_SQL.split(/;\s*\n/)
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -25,8 +20,15 @@ export async function POST(req: NextRequest) {
   const runner = sql as unknown as {
     query: (text: string, params?: unknown[]) => Promise<unknown>;
   };
-  for (const stmt of statements) {
-    await runner.query(stmt);
+  try {
+    for (const stmt of statements) {
+      await runner.query(stmt);
+    }
+  } catch (err) {
+    return NextResponse.json(
+      { error: "migration_failed", detail: String(err) },
+      { status: 500 }
+    );
   }
   return NextResponse.json({ ok: true, statements: statements.length });
 }

@@ -26,7 +26,8 @@ export const sql: NeonQueryFunction<false, false> = new Proxy(
     },
     get(_t, prop: string) {
       const fn = getSql() as unknown as Record<string, unknown>;
-      return fn[prop];
+      const value = fn[prop];
+      return typeof value === "function" ? (value as Function).bind(fn) : value;
     },
   }
 );

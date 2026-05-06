@@ -42,10 +42,11 @@ export async function POST(
   }
 
   const fact = updated[0];
-  let supersededIds: string[] = [];
+  const supersededIds: string[] = [];
 
   if (HIGH_IMPACT_PREDICATES.has(fact.predicate.toLowerCase())) {
-    const superseded = (await sql`
+    // (a) Same (subject, predicate): a person's role/title was updated.
+    const sameSubject = (await sql`
       UPDATE facts
       SET status = 'superseded', superseded_by = ${fact.id}, decided_at = now()
       WHERE org_id = ${fact.org_id}
@@ -56,7 +57,27 @@ export async function POST(
         AND status = 'approved'
       RETURNING id
     `) as { id: string }[];
-    supersededIds = superseded.map((r) => r.id);
+    supersededIds.push(...sameSubject.map((r) => r.id));
+
+    // (b) Same (predicate, object) for person roles: a unique-slot role
+    //     (e.g. CIO) just changed hands. Supersede the previous holder.
+    if (
+      fact.subject_type === "person" &&
+      ["role", "title", "position"].includes(fact.predicate.toLowerCase())
+    ) {
+      const sameObject = (await sql`
+        UPDATE facts
+        SET status = 'superseded', superseded_by = ${fact.id}, decided_at = now()
+        WHERE org_id = ${fact.org_id}
+          AND subject_type = 'person'
+          AND lower(predicate) = lower(${fact.predicate})
+          AND lower(object) = lower(${fact.object})
+          AND id <> ${fact.id}
+          AND status = 'approved'
+        RETURNING id
+      `) as { id: string }[];
+      supersededIds.push(...sameObject.map((r) => r.id));
+    }
   }
 
   return NextResponse.json({

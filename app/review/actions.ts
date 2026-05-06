@@ -20,13 +20,14 @@ export async function approveFact(formData: FormData) {
     UPDATE facts
     SET status = 'approved', decided_at = now()
     WHERE id = ${id} AND status = 'pending'
-    RETURNING id, org_id, subject_type, subject, predicate
+    RETURNING id, org_id, subject_type, subject, predicate, object
   `) as {
     id: string;
     org_id: string;
     subject_type: string;
     subject: string;
     predicate: string;
+    object: string;
   }[];
 
   if (updated.length > 0) {
@@ -42,6 +43,21 @@ export async function approveFact(formData: FormData) {
           AND id <> ${f.id}
           AND status = 'approved'
       `;
+      if (
+        f.subject_type === "person" &&
+        ["role", "title", "position"].includes(f.predicate.toLowerCase())
+      ) {
+        await sql`
+          UPDATE facts
+          SET status = 'superseded', superseded_by = ${f.id}, decided_at = now()
+          WHERE org_id = ${f.org_id}
+            AND subject_type = 'person'
+            AND lower(predicate) = lower(${f.predicate})
+            AND lower(object) = lower(${f.object})
+            AND id <> ${f.id}
+            AND status = 'approved'
+        `;
+      }
     }
   }
   revalidatePath(`/review`);
